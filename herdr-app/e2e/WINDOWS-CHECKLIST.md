@@ -115,7 +115,10 @@ done (the Windows install).
    gets the comment with its `file:line`.
 5. Preview on a markdown file with a ```` ```mermaid ```` block and on a
    PNG: both are drawn; Source brings nvim back. `o` on a file in the tree
-   opens it in its Windows app.
+   opens it in its Windows app. Click a markdown file, a JSON file and the
+   markdown file again in the tree, a few times over: the header's Preview
+   button is there for markdown only, each time, and the tree marks the
+   file nvim shows.
 6. A folder under `/mnt/c/...` as a space: `alt-e` and Preview again.
 7. Settings > Machines > This computer > Windows, Restart: `alt-e` in a
    Windows folder works as in section 3.

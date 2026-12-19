@@ -60,10 +60,21 @@ esac
                     guest.sandbox.dir.join("profile.utf16").display()
                 ),
             );
+            // The core has one terminal, `t1`, in the sandbox's folder.
             guest.script(
                 "hc",
-                "#!/bin/sh\ncase \"$1\" in\n  --version) echo 'hc 0.0.0' ;;\n  \
-                 get) echo '{\"error\":{\"kind\":\"not_found\"}}'; exit 3 ;;\n  *) exit 1 ;;\nesac\n",
+                &r#"#!/bin/sh
+case "$1" in
+  --version) echo 'hc 0.0.0' ;;
+  get) echo '{"error":{"kind":"not_found"}}'; exit 3 ;;
+  connect) while read -r call; do
+      id=$(printf '%s' "$call" | sed 's/.*"id":\([0-9]*\).*/\1/')
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"terminals":[{"address":"t1","cwd":"DIR"}]}}\n' "$id"
+    done ;;
+  *) exit 1 ;;
+esac
+"#
+                .replace("DIR", &guest.sandbox.dir.display().to_string()),
             );
             // What nvim's own children would inherit, kept for the checks.
             guest.script(
@@ -276,6 +287,18 @@ esac
             &fs::read(cache.join("mermaid-dark-1.png")).unwrap()[1..4],
             b"PNG"
         );
+
+        // What the tab's nvim shows is written there too: the app watches
+        // that file from Windows, on its own drive.
+        let current = guest.launch(&[
+            "app-current",
+            "--ctx",
+            r#"{"space":"sp1","tab":"tb1","terminal":"t1"}"#,
+        ]);
+        assert!(current.status.success(), "{}", said(&current));
+        let current: serde_json::Value = serde_json::from_slice(&current.stdout).unwrap();
+        let watch = PathBuf::from(current["watch"].as_str().unwrap());
+        assert_eq!(watch.parent(), Some(cache.join(".current").as_path()));
 
         // Again: nothing changes.
         let launcher = fs::metadata(guest.launcher()).unwrap().modified().unwrap();

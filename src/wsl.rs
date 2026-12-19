@@ -112,6 +112,19 @@ fn wslenv_with(now: Option<&str>, entry: &str) -> String {
     }
 }
 
+/// The home of the Windows Herdr app this process serves from inside a
+/// distribution, as the distribution names it
+/// (`/mnt/c/Users/me/.config/herdr-app`). `None` outside WSL, and for a
+/// Herdr app of the distribution's own.
+pub(crate) fn windows_app_home() -> Option<PathBuf> {
+    static HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    HOME.get_or_init(|| {
+        let home = PathBuf::from(env::var_os("HERDR_APP_HOME").filter(|home| !home.is_empty())?);
+        (inside() && on_windows(&home)).then_some(home)
+    })
+    .clone()
+}
+
 /// The launcher `install::guest` put in this distribution, if there is one:
 /// what a tab nvim's callbacks run here (the app home has only Windows').
 pub(crate) fn launcher() -> Option<PathBuf> {
