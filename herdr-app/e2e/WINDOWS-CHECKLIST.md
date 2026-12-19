@@ -118,7 +118,9 @@ done (the Windows install).
    opens it in its Windows app. Click a markdown file, a JSON file and the
    markdown file again in the tree, a few times over: the header's Preview
    button is there for markdown only, each time, and the tree marks the
-   file nvim shows.
+   file nvim shows. `touch new.txt` in a shell of the distribution: the
+   tree lists it within 10 s. Change the previewed markdown file from that
+   shell: the preview shows the change within 10 s.
 6. A folder under `/mnt/c/...` as a space: `alt-e` and Preview again.
 7. Settings > Machines > This computer > Windows, Restart: `alt-e` in a
    Windows folder works as in section 3.

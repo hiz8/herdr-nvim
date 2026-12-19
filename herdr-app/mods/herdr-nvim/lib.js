@@ -1,12 +1,28 @@
 // herdr-nvim's mod helpers.
 
-import { exec, focused, notify, watchFolder } from "herdr";
+import { exec, focused, notify, watchFolder, window } from "herdr";
 import { openCard } from "./card.js";
 import { bin, canonical, wsl } from "./path.js";
 
-// The app's folder watch: the paths that changed in `dir`, canonical.
-export async function changesIn(dir) {
-  return (await watchFolder(dir)).map(canonical);
+// Under WSL, how often a folder of the distribution is looked at again (as
+// the app's own Files does, watch or not).
+const WSL_POLL_MS = 10000;
+
+// The app's folder watch: the paths that changed in `dir`, canonical. With
+// `cx`, for a folder of the tab: under WSL the app watches it from Windows,
+// which is not told of every change inside a distribution, so the wait also
+// ends every WSL_POLL_MS while the window is the active one, with the folder
+// itself (anything in it may have changed).
+export async function changesIn(dir, cx = null) {
+  const watch = watchFolder(dir);
+  while (cx && wsl()) {
+    const changed = await Promise.race([watch, cx.sleep(WSL_POLL_MS).then(() => null)]);
+    if (changed) return changed.map(canonical);
+    if (window()?.active === false) continue;
+    watch.cancel();
+    return [dir];
+  }
+  return (await watch).map(canonical);
 }
 
 // Where a key was pressed, as `herdr-nvim --ctx` takes it (parsed), or null

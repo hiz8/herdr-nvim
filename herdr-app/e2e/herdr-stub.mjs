@@ -43,7 +43,7 @@ export const appHome = () => app.home;
 export const home = () => app.userHome;
 export const readTextFile = (...a) => app.readTextFile(...a);
 export const watchFolder = (...a) => app.watchFolder(...a);
-export const window = () => ({ platform: app.platform });
+export const window = () => ({ platform: app.platform, active: app.active });
 export const hc = async () => ({ code: 1, stdout: "", stderr: "" });
 export const openOverlay = (spec) => app.overlays.push(spec);
 export const closeOverlay = () => {};

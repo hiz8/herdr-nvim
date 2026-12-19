@@ -207,7 +207,7 @@ export class Preview {
         keepCached(this.tab, names); // the pane shows first, the clean-up after
         cx.notify();
         this.nudge();
-        while (!this.closed && !ours(await changesIn(dirname(this.file))));
+        while (!this.closed && !ours(await changesIn(dirname(this.file), cx)));
       }
     });
     cx.spawn((cx) => this.drawDiagrams(cx));

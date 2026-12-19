@@ -437,6 +437,46 @@ assert.equal(await nvim("toggle", ["--state", "open"]), null);
 assert.equal(app.notes.length, 1);
 assert.equal(app.notes[0].title, "herdr-nvim is not installed in Ubuntu");
 assert.ok(app.notes[0].body.includes("install.sh --app") && app.notes[0].body.includes(path.bin()), app.notes[0].body);
+// A folder of the tab is watched from Windows, which misses changes inside
+// the distribution: the wait also ends on a timer, with the folder itself,
+// unless the window is not the active one. A batch that does come is taken.
+{
+  const { changesIn } = await import("../mods/herdr-nvim/lib.js");
+  let batch = null, cancelled = 0, wake = null;
+  app.watchFolder = () => Object.assign(new Promise((done) => { batch = done; }), { cancel: () => { cancelled++; } });
+  const slept = [];
+  const pollCx = { sleep: (ms) => { slept.push(ms); return new Promise((done) => { wake = done; }); } };
+  const next = () => new Promise((done) => setTimeout(done, 0));
+  let got = changesIn("/home/me/r", pollCx);
+  await next();
+  wake();
+  assert.deepEqual(await got, ["/home/me/r"]);
+  assert.deepEqual([slept, cancelled], [[10000], 1]);
+  app.active = false;
+  got = changesIn("/home/me/r", pollCx);
+  await next();
+  wake();
+  await next();
+  assert.equal(slept.length, 3, "an inactive window waits on");
+  batch(["/home/me/r/a.txt"]);
+  assert.deepEqual(await got, ["/home/me/r/a.txt"]);
+  assert.equal(cancelled, 1);
+  app.active = undefined;
+  // nvim's own file is on a Windows drive (no `cx`): the watch alone.
+  got = changesIn("/mnt/c/state");
+  await next();
+  assert.equal(slept.length, 3);
+  batch(["/mnt/c/state/tab.json"]);
+  assert.deepEqual(await got, ["/mnt/c/state/tab.json"]);
+  // On Windows itself the watch hears everything: no timer.
+  app.settings = {};
+  got = changesIn("C:\\r", pollCx);
+  await next();
+  assert.equal(slept.length, 3);
+  batch(["C:\\r\\a.txt"]);
+  assert.deepEqual(await got, ["C:/r/a.txt"]);
+  app.watchFolder = () => new Promise(() => {});
+}
 // The same app with This computer on Windows, or an app from before WSL.
 for (const settings of [{}, { wsl: "" }, undefined]) {
   app.settings = settings;
