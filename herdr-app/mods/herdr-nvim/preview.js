@@ -142,19 +142,17 @@ async function diagram(code, mode, name) {
 // by herdr-nvim (`app-preview --stage`), read there, then removed.
 async function readFile(file, text) {
   const read = (path) => (text ? fs.readFile(path, "utf8") : fs.readFile(path));
+  // Under WSL the file is the distribution's, and `fs` reads Windows'.
+  if (!wsl()) {
+    try { return await read(file); } catch {}
+  }
+  const r = await exec(bin(), ["app-preview", "--stage", file]);
+  if (r.code !== 0) throw new Error(r.stderr);
+  const copy = cacheIn(r.stdout.trim());
   try {
-    // Under WSL the file is the distribution's, and `fs` reads Windows'.
-    if (wsl()) throw new Error("not a Windows file");
-    return await read(file);
-  } catch {
-    const r = await exec(bin(), ["app-preview", "--stage", file]);
-    if (r.code !== 0) throw new Error(r.stderr);
-    const copy = cacheIn(r.stdout.trim());
-    try {
-      return await read(copy);
-    } finally {
-      await fs.unlink(copy).catch(() => {});
-    }
+    return await read(copy);
+  } finally {
+    await fs.unlink(copy).catch(() => {});
   }
 }
 
