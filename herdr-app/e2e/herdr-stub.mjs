@@ -15,6 +15,7 @@ export const app = {
   home: "/nonexistent-app-home",
   userHome: "/Users/me",
   settings: {},
+  props: {},
   // exec(cmd, args, opts) -> {code, stdout, stderr}; a check replaces it.
   exec: async () => ({ code: 1, stdout: "", stderr: "no exec in this check" }),
   // readTextFile(path) and watchFolder(dir) -> changed paths; a check
@@ -46,9 +47,10 @@ export const window = () => ({ platform: app.platform });
 export const hc = async () => ({ code: 1, stdout: "", stderr: "" });
 export const openOverlay = (spec) => app.overlays.push(spec);
 export const closeOverlay = () => {};
-export const props = () => ({});
+export const props = () => app.props;
 export const theme = () => ({});
 // gpui-kit / gpui-base: never drawn in a check.
+export class View {}
 export const div = () => ({});
 export const svg = () => ({});
 export const h_flex = () => ({});

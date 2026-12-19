@@ -274,6 +274,56 @@ const { inkOn } = await import("../mods/herdr-nvim-header/ink.js");
 assert.deepEqual(inkOn("#1e1e2e"), { foreground: "#ffffff", border: "#62626d", hover: "#393947" });
 assert.deepEqual(inkOn("#fafafa"), { foreground: "#000000", border: "#afafaf", hover: "#dcdcdc" });
 
+// The header follows nvim's file by a watch of its own, on the folder above
+// the tree's: the app gives a batch only to who waits for it then, and the
+// tree waits on that folder too.
+const { default: Header } = await import("../mods/herdr-nvim-header/main.js");
+const HeaderBase = Object.getPrototypeOf(Header.prototype);
+const platformWas = app.platform;
+app.platform = "linux";
+app.props = { pane: "p1", terminal: "t1" };
+app.terminals = [{ address: "t1", labels: { "herdr-nvim.sidebar": "tab1" } }];
+app.spaces = [{ id: "s1", tabs: [{ id: "tab1" }] }];
+app.exec = async () => ok(JSON.stringify({ file: "/r/a.json", watch: "/state/app-current/tab1.json" }));
+const watched = [];
+let batch = null;
+app.watchFolder = (dir) => { watched.push(dir); return new Promise((done) => { batch = done; }); };
+app.readTextFile = async () => JSON.stringify({ file: "/r/README.md" });
+const header = new Header();
+header.init();
+const tasks = [];
+const headerCx = { notify() {}, sleep: () => new Promise(() => {}), spawn: (f) => tasks.push(f(headerCx)) };
+const tick = () => new Promise((done) => setTimeout(done, 0));
+header.follow(header.role(), headerCx);
+await tick();
+assert.equal(header.file, "/r/a.json");
+assert.deepEqual(watched, ["/state"]);
+batch(["/state/app-current/tab2.json"]);
+await tick();
+assert.equal(header.file, "/r/a.json", "another tab's file is not this one's");
+batch(["/state/app-current/tab1.json.tmp", "/state/app-current/tab1.json"]);
+await tick();
+assert.equal(header.file, "/r/README.md");
+header.closed = true;
+// The preview's pane, under a header with no `me()` to name it through (the
+// app's `sheet-pane`), is given its name, once per file.
+app.props = { pane: "p2", terminal: null };
+app.panes = [{ pane: "p2", terminal: null, mod: "herdr-nvim", tab: "tab1" }];
+app.shared["herdr-nvim.previews"] = { tab1: "/r/README.md" };
+app.ran = [];
+const titled = new Header();
+titled.namePreview(titled.role(), headerCx);
+assert.deepEqual(app.ran, [], "a header with me() says the title itself");
+const { me } = HeaderBase;
+delete HeaderBase.me;
+titled.namePreview(titled.role(), headerCx);
+titled.namePreview(titled.role(), headerCx);
+await tick();
+assert.deepEqual(app.ran, [["pane.rename", { pane: "p2", name: "Preview · README.md" }]]);
+HeaderBase.me = me;
+Object.assign(app, { props: {}, panes: [], terminals: [], spaces: [], ran: [], platform: platformWas });
+delete app.shared["herdr-nvim.previews"];
+
 // The mods start no program but herdr-nvim, git and the system's opener (no
 // sh, cat, cp or PowerShell: they differ by OS, or Windows lacks them).
 const started = new Set();

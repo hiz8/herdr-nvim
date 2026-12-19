@@ -10,6 +10,9 @@
 //
 // nvim's file comes from what the tab's nvim tells the tree (`app-current`'s
 // `watch` file, lua/herdr-nvim/app.lua `write_state`), watched for changes.
+// The app has one watch per folder, and a batch of changes goes only to who
+// waits for it then: the tree watches that file's folder, so the header
+// watches the folder above, a watch of its own, and misses none to the tree.
 //
 // The button only asks herdr-nvim's controller for the swap
 // (`herdr-nvim.swap:<tab>:<file>`, mods/herdr-nvim sync.js `startSwap`).
@@ -65,6 +68,15 @@ export default class Header extends Pane {
     return r?.role === "preview" && r.file ? { ...p, title: `Preview · ${basename(r.file)}` } : p;
   }
 
+  // A shipped header with no `me()` to say that through (`sheet-pane`) shows
+  // the name a pane was given: the preview's pane is given its file's.
+  namePreview(r, cx) {
+    const name = `Preview · ${basename(r.file ?? "")}`;
+    if (typeof super.me === "function" || !r.file || this.named === name) return;
+    this.named = name;
+    cx.spawn(async () => run("pane.rename", { pane: props()?.pane, name }));
+  }
+
   ctxOf(r) {
     const space = spaces().find((s) => s.tabs.some((t) => t.id === r.tab))?.id;
     return JSON.stringify({ space, tab: r.tab, terminal: r.terminal ?? null });
@@ -89,12 +101,13 @@ export default class Header extends Pane {
       }
       const watch = canonical(at.watch);
       this.watching = watch;
+      const above = dirname(dirname(watch));
       while (!this.closed) {
         // The folder holds every tab's file: only this tab's matters (a
-        // batch naming the folder itself may be anything).
-        const changed = (await watchFolder(dirname(watch))).map(canonical);
+        // batch naming a folder itself may be anything).
+        const changed = (await watchFolder(above)).map(canonical);
         if (this.closed) return;
-        if (changed.length && !changed.some((p) => key(p).startsWith(key(watch)) || same(p, dirname(watch)))) continue;
+        if (changed.length && !changed.some((p) => key(p).startsWith(key(watch)) || same(p, dirname(watch)) || same(p, above))) continue;
         const text = await readTextFile(watch).catch(() => null);
         let file = null;
         try { file = canonical((text && JSON.parse(text).file) || null); } catch {}
@@ -115,6 +128,7 @@ export default class Header extends Pane {
     const head = super.render(cx);
     const r = this.role();
     if (r?.role === "nvim") this.follow(r, cx);
+    if (r?.role === "preview") this.namePreview(r, cx);
     const label =
       r?.role === "nvim" ? (kindOf(this.file) ? "Preview" : null)
       : r?.role === "preview" ? (kindOf(r.file) === "image" ? "nvim" : "Source")
