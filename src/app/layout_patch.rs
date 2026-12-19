@@ -97,6 +97,7 @@ pub(crate) fn header_base(layout: &Value) -> Option<&'static str> {
         SHIPPED_HEADERS.into_iter().find(|shipped| *shipped == name)
     })
 }
+
 /// The ids of the standard side panel (Herdr's `main`; the tab bar's Files
 /// button names them), used when a layout has no `files` slot of its own.
 const PANEL: &str = "panel";
