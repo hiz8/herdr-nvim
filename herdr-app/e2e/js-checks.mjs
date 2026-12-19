@@ -1,7 +1,8 @@
 // Checks of the mod's pure parts, outside the app: `node herdr-app/e2e/js-checks.mjs`
 // (run.sh runs it first).
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { register } from "node:module";
 import { wanted } from "../mods/herdr-nvim/sync-rule.js";
 import { ACTIONS, helpGroups, recipeTable } from "../mods/herdr-nvim/tree-keys.js";
@@ -495,6 +496,50 @@ assert.equal(path.bin(), "/nonexistent-app-home/mods/herdr-nvim/bin/herdr-nvim")
 app.platform = "macos";
 app.settings = {};
 app.userHome = "/Users/me";
+
+// The preview reads its file as it is when `fs` reads it, else through
+// the copy herdr-nvim stages in the cache, which it then removes. Under WSL
+// every file is the distribution's: always through the copy.
+{
+  const { Preview } = await import("../mods/herdr-nvim/preview.js");
+  const was = { platform: app.platform, settings: app.settings, home: app.home, exec: app.exec };
+  const dir = mkdtempSync(`${tmpdir()}/hn-js-preview-`);
+  const cache = `${dir}/mods/herdr-nvim/.cache`;
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(`${dir}/here.md`, "# here\n");
+  let staged = [];
+  // herdr-nvim's `app-preview --stage`: a copy in the cache, named `named`.
+  const stages = (text, named) => async (_bin, args) => {
+    staged.push(args);
+    writeFileSync(`${cache}/.stage-1`, text);
+    return ok(`${named}\n`);
+  };
+  const previewCx = { notify() {}, sleep: () => new Promise(() => {}), spawn: (f) => { f(previewCx); } };
+  const shownFor = async (file) => {
+    const preview = new Preview({ preview: file, tab: "t" }, previewCx);
+    while (!preview.shown) await new Promise((done) => setTimeout(done, 0));
+    preview.close();
+    return preview.shown;
+  };
+  app.platform = "linux";
+  app.settings = {};
+  app.home = dir;
+  app.exec = stages("# staged\n", `${cache}/.stage-1`);
+  assert.deepEqual(await shownFor(`${dir}/here.md`), { kind: "markdown", text: "# here\n" });
+  assert.deepEqual(staged, []);
+  assert.deepEqual(await shownFor(`${dir}/gone.md`), { kind: "markdown", text: "# staged\n" });
+  assert.deepEqual(staged, [["app-preview", "--stage", `${dir}/gone.md`]]);
+  assert.ok(!existsSync(`${cache}/.stage-1`), "the copy is removed");
+  staged = [];
+  app.platform = "windows";
+  app.settings = { wsl: "Ubuntu" };
+  app.exec = stages("# the distribution's\n", "/mnt/c/app-home/mods/herdr-nvim/.cache/.stage-1");
+  assert.deepEqual(await shownFor(`${dir}/here.md`), { kind: "markdown", text: "# the distribution's\n" });
+  assert.deepEqual(staged, [["app-preview", "--stage", `${dir}/here.md`]]);
+  assert.ok(!existsSync(`${cache}/.stage-1`), "the copy is removed");
+  rmSync(dir, { recursive: true });
+  Object.assign(app, was);
+}
 
 // A jump to nvim's file outside the tree's root goes to the tab's folder if
 // it holds the file, else the file's repo, else the file's folder.
