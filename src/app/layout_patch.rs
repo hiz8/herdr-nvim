@@ -520,6 +520,23 @@ mod tests {
         assert_eq!(header_base(&layout()), None);
     }
 
+    #[test]
+    fn a_header_of_ours_that_kept_nothing_goes_back_to_pane() {
+        for ours in [
+            json!({"mod": HEADER}),
+            json!({"mod": HEADER, "props": {"replaces": null}}),
+        ] {
+            let mut value = layout();
+            value["children"].as_array_mut().unwrap().push(json!(
+                {"id": "main", "type": "block", "content": {"tab": "active", "pane": {"header": {"content": ours}}}}));
+            assert!(restore(&mut value));
+            assert_eq!(
+                value.pointer("/children/1/content/pane/header/content"),
+                Some(&json!({"mod": "pane"}))
+            );
+        }
+    }
+
     /// The tab block of a layout, in a row or a column.
     fn tab_block() -> Value {
         json!({"id": "main", "type": "block", "content": {"tab": "active"}})
