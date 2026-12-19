@@ -123,7 +123,9 @@ and keeps the Neovim it downloaded (it says where).
   if needed), without Enter, like a file dropped from Finder; a row of the
   Tab picks carries all the picks. A drop on the tab's nvim pane pastes
   nothing (checked on Linux), and the drag does not open the row. It refreshes when files
-  change (a folder watch); git marks at most every 2 s.
+  change (a folder watch); git marks at most every 2 s. Under WSL the tree
+  and a preview also look again every 10 s while the window is the active
+  one, like the app's own Files.
 - **nvim's file outside the tree's root** (opened from the picker, a link,
   `:e` or a go-to-definition) doesn't move the tree (above). The tree drops its selection, so it never points at a
   file that nvim doesn't show, and a row under the header names the file and
@@ -333,6 +335,11 @@ copy of it, else clones it once (`<name>-copy`), and switches to it.
   stops re-rendering.
 - A mod reads files only inside the app home: the preview `cat`s files from
   elsewhere, and copies images into `mods/herdr-nvim/.cache` for `image()`.
+- Under WSL the app watches folders from Windows, which is not told of
+  every change inside a distribution. The file each tab's nvim writes what
+  it shows to is kept in the app home for that
+  (`mods/herdr-nvim/.cache/.current/<tab>.json`); for the tab's own
+  folders, the watch is raced against a 10 s timer (`lib.js` `changesIn`).
 - An overlay's terminal can't be focused by command; only a dialog focuses
   its first terminal when it opens, so the picker is a dialog.
 - A process started from a terminal that keeps using `hc` after the terminal
