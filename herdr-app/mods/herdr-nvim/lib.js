@@ -15,14 +15,14 @@ const WSL_POLL_MS = 10000;
 // itself (anything in it may have changed).
 export async function changesIn(dir, cx = null) {
   const watch = watchFolder(dir);
-  while (cx && wsl()) {
+  if (!cx || !wsl()) return (await watch).map(canonical);
+  for (;;) {
     const changed = await Promise.race([watch, cx.sleep(WSL_POLL_MS).then(() => null)]);
     if (changed) return changed.map(canonical);
     if (window()?.active === false) continue;
     watch.cancel();
     return [dir];
   }
-  return (await watch).map(canonical);
 }
 
 // Where a key was pressed, as `herdr-nvim --ctx` takes it (parsed), or null
