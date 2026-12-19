@@ -12,7 +12,11 @@ mod launch_record;
 #[path = "../stdio_inherit.rs"]
 mod stdio_inherit;
 
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use launch_record::{InstallRecord, BIN_FLAG, HOME_FLAG};
 
@@ -51,13 +55,12 @@ fn record() -> Result<InstallRecord, String> {
     let exe = env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
     match exe.parent() {
         Some(dir) if dir.join(InstallRecord::FILE).is_file() => InstallRecord::read(dir),
-        _ => mod_dir().and_then(|dir| InstallRecord::read_live(&dir)),
+        _ => InstallRecord::read_live(&mod_dir(&exe)?),
     }
 }
 
 /// `<mod>/bin/herdr-nvim` → `<mod>`.
-fn mod_dir() -> Result<PathBuf, String> {
-    let exe = env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
+fn mod_dir(exe: &Path) -> Result<PathBuf, String> {
     exe.parent()
         .and_then(|bin| bin.parent())
         .map(PathBuf::from)
