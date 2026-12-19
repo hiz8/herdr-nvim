@@ -71,7 +71,8 @@ export function pngSize(bytes) {
   return { width: at(16), height: at(20) };
 }
 
-// Draws one diagram as the PNG `out` (absolute; written whole or not at all):
+// Draws one diagram as the PNG `out` (absolute, or a name in the preview's
+// cache: preview.js `cacheOut`; written whole or not at all):
 // null, or what is wrong (Mermaid's parse error).
 export async function drawMermaid(code, mode, out) {
   const r = await exec(bin(), ["app-mermaid", "--theme", mode, "--out", out, "--code", code])

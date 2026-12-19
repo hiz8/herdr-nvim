@@ -343,6 +343,63 @@ assert.ok(installHint({ global: { "cmd-e": "mod.open:herdr-nvim" } }).includes("
 assert.ok(installHint({}).endsWith("Then open nvim again."));
 app.home = "/nonexistent-app-home";
 
+// --- This computer in WSL (a Windows app, Settings > Machines) ----------------
+// The app and its home stay on Windows; the tab's files, git, nvim and
+// herdr-nvim are the distribution's: paths as on Linux, and the launcher the
+// install inside the distribution made. Back on Windows, all is Windows' again.
+app.platform = "windows";
+app.home = "C:\\Users\\Me\\.config\\herdr-app";
+app.userHome = "/home/me";
+app.settings = { wsl: "Ubuntu" };
+assert.equal(path.wsl(), "Ubuntu");
+assert.ok(!path.windows());
+assert.equal(path.bin(), "/home/me/.local/share/herdr-nvim/wsl/herdr-nvim");
+assert.ok(!path.same("/r/X", "/r/x") && !path.inside("/R/a", "/r"), "a distribution's names differ by case");
+assert.equal(path.canonical("/r/a\\b"), "/r/a\\b", "in a distribution \\ is a character of a name");
+assert.equal(path.native("/r/a"), "/r/a");
+assert.equal(path.tilde("/home/me/.config/herdr-nvim/config.toml", "/home/me"), "~/.config/herdr-nvim/config.toml");
+assert.deepEqual(request.create("/r", "a\\"), { op: "create", path: "/r/a\\", folder: false });
+// Neovim goes into the distribution; the key is the Windows app's.
+const wslHint = installHint({ global: { "alt-e": "mod.open:herdr-nvim" } });
+assert.ok(wslHint.includes("Then press alt-e again.") && wslHint.includes("no sudo"), wslHint);
+// The system's opener is Explorer, started in the file's folder with its name.
+const wslOpened = [];
+app.exec = async (cmd, args, opts) => { wslOpened.push([cmd, args, opts]); return { code: 1, stdout: "", stderr: "" }; };
+await systemOpen("/home/me/r/a b.txt");
+await systemOpen("/");
+assert.deepEqual(wslOpened, [["explorer.exe", ["a b.txt"], { cwd: "/home/me/r" }], ["explorer.exe", ["."], { cwd: "/" }]]);
+// The preview's cache is in the app home: herdr-nvim is told a file's name
+// there, and the copy it names its own way is read as Windows names it.
+const { cacheIn, cacheOut } = await import("../mods/herdr-nvim/preview.js");
+assert.equal(cacheOut("mermaid-dark-1a2b.png"), "mermaid-dark-1a2b.png");
+assert.equal(cacheIn("/mnt/c/Users/Me/.config/herdr-app/mods/herdr-nvim/.cache/.stage-7"),
+  "C:\\Users\\Me\\.config\\herdr-app/mods/herdr-nvim/.cache/.stage-7");
+// Installed on Windows only: the toast says where the other install runs.
+app.exec = async () => ({ code: 127, stdout: "", stderr: "env: 'C:\\…\\herdr-nvim.exe': No such file or directory\n" });
+app.notes = [];
+assert.equal(await nvim("toggle", ["--state", "open"]), null);
+assert.equal(app.notes.length, 1);
+assert.equal(app.notes[0].title, "herdr-nvim is not installed in Ubuntu");
+assert.ok(app.notes[0].body.includes("install.sh --app") && app.notes[0].body.includes(path.bin()), app.notes[0].body);
+// The same app with This computer on Windows, or an app from before WSL.
+for (const settings of [{}, { wsl: "" }, undefined]) {
+  app.settings = settings;
+  assert.equal(path.wsl(), null);
+  assert.ok(path.windows());
+  assert.equal(path.bin(), "C:\\Users\\Me\\.config\\herdr-app\\mods\\herdr-nvim\\bin\\herdr-nvim.exe");
+  assert.equal(cacheOut("x.png"), "C:\\Users\\Me\\.config\\herdr-app/mods/herdr-nvim/.cache/x.png");
+  assert.equal(cacheIn("C:\\x\\.stage-7"), "C:\\x\\.stage-7");
+}
+// `wsl` in the settings means nothing off Windows.
+app.settings = { wsl: "Ubuntu" };
+app.platform = "linux";
+app.home = "/nonexistent-app-home";
+assert.equal(path.wsl(), null);
+assert.equal(path.bin(), "/nonexistent-app-home/mods/herdr-nvim/bin/herdr-nvim");
+app.platform = "macos";
+app.settings = {};
+app.userHome = "/Users/me";
+
 // A jump to nvim's file outside the tree's root goes to the tab's folder if
 // it holds the file, else the file's repo, else the file's folder.
 const { jumpRoot } = await import("../mods/herdr-nvim/tree-parts.js");

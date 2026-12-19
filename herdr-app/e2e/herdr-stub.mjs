@@ -10,9 +10,11 @@ export const app = {
   shared: {},
   ran: [],
   overlays: [],
+  notes: [],
   platform: "macos",
   home: "/nonexistent-app-home",
   userHome: "/Users/me",
+  settings: {},
   // exec(cmd, args, opts) -> {code, stdout, stderr}; a check replaces it.
   exec: async () => ({ code: 1, stdout: "", stderr: "no exec in this check" }),
   // readTextFile(path) and watchFolder(dir) -> changed paths; a check
@@ -34,7 +36,7 @@ export const setShared = (k, v) => {
   return null;
 };
 export const run = (name, args) => app.ran.push([name, args]);
-export const notify = () => {};
+export const notify = (note) => { app.notes.push(note); };
 export const nextCommand = () => new Promise(() => {});
 export const appHome = () => app.home;
 export const home = () => app.userHome;
@@ -55,7 +57,7 @@ export const v_flex = () => ({});
 // builds a Tree but never draws it.
 export const TextView = {};
 export const image = () => ({});
-export const settings = {};
+export const settings = () => app.settings;
 export const Input = {};
 export const InputState = {};
 export const Scrollbar = {};

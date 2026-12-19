@@ -69,6 +69,7 @@ impl AppEnv {
         env::set_var(crate::host::HOST_ENV, "app");
         env::set_var("HERDR_APP_HOME", &self.home);
         env::set_var("HERDR_APP_BIN", &self.app_bin);
+        crate::wsl::share_app_home();
     }
 
     /// `--app-home H --app-bin B`, for a runtime exe to serve this context.

@@ -29,6 +29,14 @@ installer for this OS:
 
   Windows support is checked in CI only so far (a stand-in app); say so.
 
+- Windows with "This computer" in a WSL distribution (Settings > Machines):
+  the Windows line first, then the macOS, Linux line inside the distribution.
+  The first installs the app's side (the mods, the keys, the layout), the
+  second the Linux `herdr-nvim` the mods run there, in
+  `~/.local/share/herdr-nvim` of the distribution; it changes nothing in the
+  app home. It needs WSL's interop (the default): that herdr-nvim runs
+  `herdr-app.exe`. Checked by hand only; say so.
+
 Tell the person first what it does:
 
 - downloads the prebuilt `herdr-nvim` for this machine from the GitHub
@@ -231,7 +239,9 @@ The tree's keys (LazyVim's Snacks explorer defaults; `?` lists them):
   program that reads the live generation's `install.json` (the one
   `main.js` points at) and runs that runtime
   with `--app-home <home> --app-bin <herdr-app>` in front of its arguments
-  (no shell in between). It makes every nvim and every pane: one
+  (no shell in between). Under WSL the mods run the launcher inside the
+  distribution, `~/.local/share/herdr-nvim/wsl/herdr-nvim`, with its record
+  beside it (`src/install/guest.rs`). It makes every nvim and every pane: one
   headless nvim per tab, shown in the pane with `nvim --remote-ui`. A rebuild
   reuses it; its commands are the mods' whole interface:
   - `toggle --state open|close [--preview F]`: opens or closes the tab's nvim

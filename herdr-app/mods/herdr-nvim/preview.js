@@ -18,7 +18,7 @@ import { appHome, exec, panes, settings, setShared, shared, theme } from "herdr"
 import * as fs from "fs/promises";
 import { changesIn } from "./lib.js";
 import { drawMermaid, modeOf, pngSize, splitMermaid } from "./mermaid.js";
-import { bin, canonical, dirname, same } from "./path.js";
+import { basename, bin, canonical, dirname, same, wsl } from "./path.js";
 
 const KINDS = {
   md: "markdown", markdown: "markdown", mdx: "markdown",
@@ -63,6 +63,14 @@ function hashOf(data) {
   for (let i = 0; i < data.length; i++) h = Math.imul(h ^ unit(i), 0x01000193) >>> 0;
   return h.toString(16).padStart(8, "0") + data.length.toString(16);
 }
+
+// Under WSL the cache is in the app home, on Windows, and herdr-nvim is the
+// distribution's: the mod and herdr-nvim name a file there each their own
+// way, and tell each other its name alone (`sidebar::preview_cache`).
+// A cache file for herdr-nvim to write (`app-mermaid --out`).
+export const cacheOut = (name) => (wsl() ? name : `${appHome()}/${CACHE}/${name}`);
+// A cache file herdr-nvim wrote (`app-preview --stage`), for the mod to read.
+export const cacheIn = (path) => (wsl() ? `${appHome()}/${CACHE}/${basename(path)}` : path);
 
 // A diagram's two pictures in the cache, by mode.
 const diagramNames = (code) => {
@@ -121,7 +129,7 @@ async function diagram(code, mode, name) {
   if (!(await fs.exists(`${dir}/${name}`))) {
     noteCached(name);
     await fs.mkdir(dir, { recursive: true });
-    const error = await drawMermaid(code, mode, `${dir}/${name}`);
+    const error = await drawMermaid(code, mode, cacheOut(name));
     if (error) return { error };
   }
   const size = pngSize(await fs.readFile(`${dir}/${name}`).catch(() => null));
@@ -130,16 +138,18 @@ async function diagram(code, mode, name) {
 
 // A file's text, or its bytes. A mod's `fs` reads only inside the home
 // folder: a file elsewhere (/tmp, a screenshot under /private/var/folders,
-// another drive) is copied into the cache by herdr-nvim (`app-preview
-// --stage`), read there, then removed.
+// another drive, any file of a WSL distribution) is copied into the cache
+// by herdr-nvim (`app-preview --stage`), read there, then removed.
 async function readFile(file, text) {
   const read = (path) => (text ? fs.readFile(path, "utf8") : fs.readFile(path));
   try {
+    // Under WSL the file is the distribution's, and `fs` reads Windows'.
+    if (wsl()) throw new Error("not a Windows file");
     return await read(file);
   } catch {
     const r = await exec(bin(), ["app-preview", "--stage", file]);
     if (r.code !== 0) throw new Error(r.stderr);
-    const copy = r.stdout.trim();
+    const copy = cacheIn(r.stdout.trim());
     try {
       return await read(copy);
     } finally {
