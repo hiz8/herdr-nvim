@@ -8,15 +8,27 @@
 // mix: `canonical` makes them one form where they enter a mod. Windows
 // compares names case aside (`key`); macOS and Linux compare them exactly,
 // as a volume there may be case-sensitive.
+//
+// A Windows app whose "This computer" is a WSL distribution (`wsl`) runs the
+// mods' programs inside it, and the tab's files are Linux's: everything here
+// is as on Linux. Only the app home stays a Windows path.
 
-import { appHome, window } from "herdr";
+import { appHome, home, settings, window } from "herdr";
 
-export const windows = () => window()?.platform === "windows";
+// The WSL distribution "This computer" runs in (Windows, Settings >
+// Machines), or null.
+export const wsl = () => (window()?.platform === "windows" && settings()?.wsl) || null;
+
+// Whether paths and programs are Windows' own.
+export const windows = () => window()?.platform === "windows" && !wsl();
 
 // herdr-nvim's launcher, which the mods run, and other mods too:
 // `<appHome>/mods/herdr-nvim/bin/herdr-nvim open --tab <tab> <file>:<line>`.
-// On Windows it is the .exe, named in full.
+// On Windows it is the .exe, named in full. Under WSL it is the Linux one
+// inside the distribution, where `herdr-nvim app-install` run there puts it
+// (src/install/guest.rs); the app home's is Windows' own.
 export function bin() {
+  if (wsl()) return `${home()}/.local/share/herdr-nvim/wsl/herdr-nvim`;
   return windows() ? `${appHome()}\\mods\\herdr-nvim\\bin\\herdr-nvim.exe` : `${appHome()}/mods/herdr-nvim/bin/herdr-nvim`;
 }
 

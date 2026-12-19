@@ -162,7 +162,7 @@ export class Tree {
         await this.model.reload();
         cx.notify();
         while (this.rootGen === gen) {
-          const changed = await changesIn(root);
+          const changed = await changesIn(root, cx);
           if (this.rootGen !== gen) return;
           // Hidden (Files closed): no listing or git status for every change
           // (a build makes many); it catches up once when shown (`render`).

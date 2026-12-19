@@ -1,7 +1,8 @@
 // Checks of the mod's pure parts, outside the app: `node herdr-app/e2e/js-checks.mjs`
 // (run.sh runs it first).
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { register } from "node:module";
 import { wanted } from "../mods/herdr-nvim/sync-rule.js";
 import { ACTIONS, helpGroups, recipeTable } from "../mods/herdr-nvim/tree-keys.js";
@@ -268,6 +269,62 @@ app.platform = "windows";
 app.home = "C:\\Users\\Me\\.config\\herdr-app";
 assert.equal(path.bin(), "C:\\Users\\Me\\.config\\herdr-app\\mods\\herdr-nvim\\bin\\herdr-nvim.exe");
 
+// The header's button over a program's own background (the app's
+// `sheet-pane` header): the ink that shows on it.
+const { inkOn } = await import("../mods/herdr-nvim-header/ink.js");
+assert.deepEqual(inkOn("#1e1e2e"), { foreground: "#ffffff", border: "#62626d", hover: "#393947" });
+assert.deepEqual(inkOn("#fafafa"), { foreground: "#000000", border: "#afafaf", hover: "#dcdcdc" });
+
+// The header follows nvim's file by a watch of its own, on the folder above
+// the tree's: the app gives a batch only to who waits for it then, and the
+// tree waits on that folder too.
+const { default: Header } = await import("../mods/herdr-nvim-header/main.js");
+const HeaderBase = Object.getPrototypeOf(Header.prototype);
+const platformWas = app.platform;
+app.platform = "linux";
+app.props = { pane: "p1", terminal: "t1" };
+app.terminals = [{ address: "t1", labels: { "herdr-nvim.sidebar": "tab1" } }];
+app.spaces = [{ id: "s1", tabs: [{ id: "tab1" }] }];
+app.exec = async () => ok(JSON.stringify({ file: "/r/a.json", watch: "/state/app-current/tab1.json" }));
+const watched = [];
+let batch = null;
+app.watchFolder = (dir) => { watched.push(dir); return new Promise((done) => { batch = done; }); };
+app.readTextFile = async () => JSON.stringify({ file: "/r/README.md" });
+const header = new Header();
+header.init();
+const tasks = [];
+const headerCx = { notify() {}, sleep: () => new Promise(() => {}), spawn: (f) => tasks.push(f(headerCx)) };
+const tick = () => new Promise((done) => setTimeout(done, 0));
+header.follow(header.role(), headerCx);
+await tick();
+assert.equal(header.file, "/r/a.json");
+assert.deepEqual(watched, ["/state"]);
+batch(["/state/app-current/tab2.json"]);
+await tick();
+assert.equal(header.file, "/r/a.json", "another tab's file is not this one's");
+batch(["/state/app-current/tab1.json.tmp", "/state/app-current/tab1.json"]);
+await tick();
+assert.equal(header.file, "/r/README.md");
+header.closed = true;
+// The preview's pane, under a header with no `me()` to name it through (the
+// app's `sheet-pane`), is given its name, once per file.
+app.props = { pane: "p2", terminal: null };
+app.panes = [{ pane: "p2", terminal: null, mod: "herdr-nvim", tab: "tab1" }];
+app.shared["herdr-nvim.previews"] = { tab1: "/r/README.md" };
+app.ran = [];
+const titled = new Header();
+titled.namePreview(titled.role(), headerCx);
+assert.deepEqual(app.ran, [], "a header with me() says the title itself");
+const { me } = HeaderBase;
+delete HeaderBase.me;
+titled.namePreview(titled.role(), headerCx);
+titled.namePreview(titled.role(), headerCx);
+await tick();
+assert.deepEqual(app.ran, [["pane.rename", { pane: "p2", name: "Preview · README.md" }]]);
+HeaderBase.me = me;
+Object.assign(app, { props: {}, panes: [], terminals: [], spaces: [], ran: [], platform: platformWas });
+delete app.shared["herdr-nvim.previews"];
+
 // The mods start no program but herdr-nvim, git and the system's opener (no
 // sh, cat, cp or PowerShell: they differ by OS, or Windows lacks them).
 const started = new Set();
@@ -342,6 +399,147 @@ app.platform = "macos";
 assert.ok(installHint({ global: { "cmd-e": "mod.open:herdr-nvim" } }).includes("Then press cmd-e again."));
 assert.ok(installHint({}).endsWith("Then open nvim again."));
 app.home = "/nonexistent-app-home";
+
+// --- This computer in WSL (a Windows app, Settings > Machines) ----------------
+// The app and its home stay on Windows; the tab's files, git, nvim and
+// herdr-nvim are the distribution's: paths as on Linux, and the launcher the
+// install inside the distribution made. Back on Windows, all is Windows' again.
+app.platform = "windows";
+app.home = "C:\\Users\\Me\\.config\\herdr-app";
+app.userHome = "/home/me";
+app.settings = { wsl: "Ubuntu" };
+assert.equal(path.wsl(), "Ubuntu");
+assert.ok(!path.windows());
+assert.equal(path.bin(), "/home/me/.local/share/herdr-nvim/wsl/herdr-nvim");
+assert.ok(!path.same("/r/X", "/r/x") && !path.inside("/R/a", "/r"), "a distribution's names differ by case");
+assert.equal(path.canonical("/r/a\\b"), "/r/a\\b", "in a distribution \\ is a character of a name");
+assert.equal(path.native("/r/a"), "/r/a");
+assert.equal(path.tilde("/home/me/.config/herdr-nvim/config.toml", "/home/me"), "~/.config/herdr-nvim/config.toml");
+assert.deepEqual(request.create("/r", "a\\"), { op: "create", path: "/r/a\\", folder: false });
+// Neovim goes into the distribution; the key is the Windows app's.
+const wslHint = installHint({ global: { "alt-e": "mod.open:herdr-nvim" } });
+assert.ok(wslHint.includes("Then press alt-e again.") && wslHint.includes("no sudo"), wslHint);
+// The system's opener is Explorer, started in the file's folder with its name.
+const wslOpened = [];
+app.exec = async (cmd, args, opts) => { wslOpened.push([cmd, args, opts]); return { code: 1, stdout: "", stderr: "" }; };
+await systemOpen("/home/me/r/a b.txt");
+await systemOpen("/");
+assert.deepEqual(wslOpened, [["explorer.exe", ["a b.txt"], { cwd: "/home/me/r" }], ["explorer.exe", ["."], { cwd: "/" }]]);
+// The preview's cache is in the app home: herdr-nvim is told a file's name
+// there, and the copy it names its own way is read as Windows names it.
+const { cacheIn, cacheOut } = await import("../mods/herdr-nvim/preview.js");
+assert.equal(cacheOut("mermaid-dark-1a2b.png"), "mermaid-dark-1a2b.png");
+assert.equal(cacheIn("/mnt/c/Users/Me/.config/herdr-app/mods/herdr-nvim/.cache/.stage-7"),
+  "C:\\Users\\Me\\.config\\herdr-app/mods/herdr-nvim/.cache/.stage-7");
+// Installed on Windows only: the toast says where the other install runs.
+app.exec = async () => ({ code: 127, stdout: "", stderr: "env: 'C:\\…\\herdr-nvim.exe': No such file or directory\n" });
+app.notes = [];
+assert.equal(await nvim("toggle", ["--state", "open"]), null);
+assert.equal(app.notes.length, 1);
+assert.equal(app.notes[0].title, "herdr-nvim is not installed in Ubuntu");
+assert.ok(app.notes[0].body.includes("install.sh --app") && app.notes[0].body.includes(path.bin()), app.notes[0].body);
+// A folder of the tab is watched from Windows, which misses changes inside
+// the distribution: the wait also ends on a timer, with the folder itself,
+// unless the window is not the active one. A batch that does come is taken.
+{
+  const { changesIn } = await import("../mods/herdr-nvim/lib.js");
+  let batch = null, cancelled = 0, wake = null;
+  app.watchFolder = () => Object.assign(new Promise((done) => { batch = done; }), { cancel: () => { cancelled++; } });
+  const slept = [];
+  const pollCx = { sleep: (ms) => { slept.push(ms); return new Promise((done) => { wake = done; }); } };
+  const next = () => new Promise((done) => setTimeout(done, 0));
+  let got = changesIn("/home/me/r", pollCx);
+  await next();
+  wake();
+  assert.deepEqual(await got, ["/home/me/r"]);
+  assert.deepEqual([slept, cancelled], [[10000], 1]);
+  app.active = false;
+  got = changesIn("/home/me/r", pollCx);
+  await next();
+  wake();
+  await next();
+  assert.equal(slept.length, 3, "an inactive window waits on");
+  batch(["/home/me/r/a.txt"]);
+  assert.deepEqual(await got, ["/home/me/r/a.txt"]);
+  assert.equal(cancelled, 1);
+  app.active = undefined;
+  // nvim's own file is on a Windows drive (no `cx`): the watch alone.
+  got = changesIn("/mnt/c/state");
+  await next();
+  assert.equal(slept.length, 3);
+  batch(["/mnt/c/state/tab.json"]);
+  assert.deepEqual(await got, ["/mnt/c/state/tab.json"]);
+  // On Windows itself the watch hears everything: no timer.
+  app.settings = {};
+  got = changesIn("C:\\r", pollCx);
+  await next();
+  assert.equal(slept.length, 3);
+  batch(["C:\\r\\a.txt"]);
+  assert.deepEqual(await got, ["C:/r/a.txt"]);
+  app.watchFolder = () => new Promise(() => {});
+}
+// The same app with This computer on Windows, or an app from before WSL.
+for (const settings of [{}, { wsl: "" }, undefined]) {
+  app.settings = settings;
+  assert.equal(path.wsl(), null);
+  assert.ok(path.windows());
+  assert.equal(path.bin(), "C:\\Users\\Me\\.config\\herdr-app\\mods\\herdr-nvim\\bin\\herdr-nvim.exe");
+  assert.equal(cacheOut("x.png"), "C:\\Users\\Me\\.config\\herdr-app/mods/herdr-nvim/.cache/x.png");
+  assert.equal(cacheIn("C:\\x\\.stage-7"), "C:\\x\\.stage-7");
+}
+// `wsl` in the settings means nothing off Windows.
+app.settings = { wsl: "Ubuntu" };
+app.platform = "linux";
+app.home = "/nonexistent-app-home";
+assert.equal(path.wsl(), null);
+assert.equal(path.bin(), "/nonexistent-app-home/mods/herdr-nvim/bin/herdr-nvim");
+app.platform = "macos";
+app.settings = {};
+app.userHome = "/Users/me";
+
+// The preview reads its file as it is when `fs` reads it, else through
+// the copy herdr-nvim stages in the cache, which it then removes. Under WSL
+// every file is the distribution's: always through the copy.
+{
+  const { Preview } = await import("../mods/herdr-nvim/preview.js");
+  const was = { platform: app.platform, settings: app.settings, home: app.home, exec: app.exec };
+  const dir = mkdtempSync(`${tmpdir()}/hn-js-preview-`);
+  const cache = `${dir}/mods/herdr-nvim/.cache`;
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(`${dir}/here.md`, "# here\n");
+  let staged = [];
+  // herdr-nvim's `app-preview --stage`: a copy in the cache, named `named`.
+  const stages = (text, named) => async (_bin, args) => {
+    staged.push(args);
+    writeFileSync(`${cache}/.stage-1`, text);
+    return ok(`${named}\n`);
+  };
+  const previewCx = { notify() {}, sleep: () => new Promise(() => {}), spawn: (f) => { f(previewCx); } };
+  const shownFor = async (file) => {
+    const preview = new Preview({ preview: file, tab: "t" }, previewCx);
+    while (!preview.shown) await new Promise((done) => setTimeout(done, 0));
+    preview.close();
+    return preview.shown;
+  };
+  app.platform = "linux";
+  app.settings = {};
+  app.home = dir;
+  app.exec = stages("# staged\n", `${cache}/.stage-1`);
+  assert.deepEqual(await shownFor(`${dir}/here.md`), { kind: "markdown", text: "# here\n" });
+  assert.deepEqual(staged, []);
+  assert.deepEqual(await shownFor(`${dir}/gone.md`), { kind: "markdown", text: "# staged\n" });
+  assert.deepEqual(staged, [["app-preview", "--stage", `${dir}/gone.md`]]);
+  assert.ok(!existsSync(`${cache}/.stage-1`), "the copy is removed");
+  staged = [];
+  app.platform = "windows";
+  app.settings = { wsl: "Ubuntu" };
+  app.exec = stages("# the distribution's\n", "/mnt/c/app-home/mods/herdr-nvim/.cache/.stage-1");
+  assert.deepEqual(await shownFor(`${dir}/here.md`), { kind: "markdown", text: "# the distribution's\n" });
+  assert.deepEqual(staged, [["app-preview", "--stage", `${dir}/here.md`]]);
+  assert.ok(!existsSync(`${cache}/.stage-1`), "the copy is removed");
+  rmSync(dir, { recursive: true });
+  Object.assign(app, was);
+}
 
 // A jump to nvim's file outside the tree's root goes to the tab's folder if
 // it holds the file, else the file's repo, else the file's folder.

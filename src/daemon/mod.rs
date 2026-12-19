@@ -286,7 +286,8 @@ pub(crate) fn app_daemon(command: &mut Command, tab: &str, stamp: Option<String>
     }
     let launcher = crate::app::env::AppEnv::from_env()
         .map(|app| crate::app::launch_record::launcher_path(&app.home))
-        .filter(|launcher| launcher.is_file());
+        .filter(|launcher| launcher.is_file())
+        .or_else(crate::wsl::launcher);
     if let Some(me) = launcher.or_else(|| env::current_exe().ok()) {
         command.env("HERDR_NVIM_SELF", me);
     }

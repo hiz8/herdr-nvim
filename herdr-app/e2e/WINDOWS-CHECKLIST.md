@@ -88,3 +88,42 @@ herdr-nvim looks the app up again; keep where the exe was before and after
 ``& ([scriptblock]::Create((irm $raw/install.ps1))) -App -Uninstall``, then
 `Compare-Object (Get-Content "$out\keys-before.json") (Get-Content "$h\keys.json")`
 shows nothing, and the layouts match `$out\layouts-before`.
+
+## 7. WSL ("This computer" in a distribution)
+
+No runner has WSL with the app: all of this is by hand. It needs herdr-app
+0.1.19+, a distribution with WSL's interop on (the default), and step 1
+done (the Windows install).
+
+1. In the app: Settings > Machines > This computer > your distribution,
+   Restart. Open a space on a folder of the distribution (`/home/...`) and
+   press `alt-e`. Keep the toast: "herdr-nvim is not installed in
+   <distribution>", naming `~/.local/share/herdr-nvim/wsl/herdr-nvim`.
+2. In a shell of the distribution, with `<ref>` filled in:
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/ChmaraX/herdr-nvim/<ref>/install.sh | sh -s -- --app
+   ```
+   Keep the output: it ends with "installed in WSL (<distribution>) for the
+   Herdr app at /mnt/c/Users/<you>/.config/herdr-app". `$h\keys.json` and
+   `$h\layouts` are as step 1 left them.
+3. `alt-e`: the tree lists the folder and the tab's nvim opens beside it;
+   a file clicked in the tree opens in it; `alt-e` again closes both.
+   `:echo $HERDR_NVIM_SELF` in that nvim names the launcher of step 1's
+   toast. Note how long the first open takes.
+4. `alt-o` over an agent that read and edited files: its files are listed,
+   Enter opens one. `<leader>ac` on a line, then `<leader>aS`: the agent
+   gets the comment with its `file:line`.
+5. Preview on a markdown file with a ```` ```mermaid ```` block and on a
+   PNG: both are drawn; Source brings nvim back. `o` on a file in the tree
+   opens it in its Windows app. Click a markdown file, a JSON file and the
+   markdown file again in the tree, a few times over: the header's Preview
+   button is there for markdown only, each time, and the tree marks the
+   file nvim shows. `touch new.txt` in a shell of the distribution: the
+   tree lists it within 10 s. Change the previewed markdown file from that
+   shell: the preview shows the change within 10 s.
+6. A folder under `/mnt/c/...` as a space: `alt-e` and Preview again.
+7. Settings > Machines > This computer > Windows, Restart: `alt-e` in a
+   Windows folder works as in section 3.
+8. In the distribution, `install.sh --app --uninstall` (the line of step 2
+   with `--uninstall` added): `~/.local/share/herdr-nvim/wsl` is gone, and
+   the app's side is untouched until section 6.

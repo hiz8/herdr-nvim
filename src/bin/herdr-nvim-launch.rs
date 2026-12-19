@@ -12,7 +12,11 @@ mod launch_record;
 #[path = "../stdio_inherit.rs"]
 mod stdio_inherit;
 
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use launch_record::{InstallRecord, BIN_FLAG, HOME_FLAG};
 
@@ -20,7 +24,7 @@ fn main() {
     // The runtime gets duplicates of these; nothing else may (a daemon the
     // runtime starts would hold the app's exec pipes).
     stdio_inherit::keep_std_handles_to_self();
-    let record = match mod_dir().and_then(|dir| InstallRecord::read_live(&dir)) {
+    let record = match record() {
         Ok(record) => record,
         Err(why) => {
             eprintln!("herdr-nvim: {why}; run the herdr-nvim installer again");
@@ -45,9 +49,18 @@ fn main() {
     std::process::exit(1);
 }
 
-/// `<mod>/bin/herdr-nvim` → `<mod>`.
-fn mod_dir() -> Result<PathBuf, String> {
+/// The record beside this launcher (inside a WSL distribution, where it is
+/// in no mod: `launch_record::wsl_dir`), else its mod's live generation's.
+fn record() -> Result<InstallRecord, String> {
     let exe = env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
+    match exe.parent() {
+        Some(dir) if dir.join(InstallRecord::FILE).is_file() => InstallRecord::read(dir),
+        _ => InstallRecord::read_live(&mod_dir(&exe)?),
+    }
+}
+
+/// `<mod>/bin/herdr-nvim` → `<mod>`.
+fn mod_dir(exe: &Path) -> Result<PathBuf, String> {
     exe.parent()
         .and_then(|bin| bin.parent())
         .map(PathBuf::from)

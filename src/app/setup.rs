@@ -205,6 +205,14 @@ pub(crate) fn copy_of(shown: &str, personal: &[(String, Value)]) -> Result<Optio
 /// layout it would edit (the one on screen, else the person's copy of it, or
 /// the shipped one a clone would copy) takes herdr-nvim's patch, in memory.
 fn check_layout(home: &Path, panel_width: u32) -> Result<()> {
+    let (name, mut layout) = layout_to_edit(home)?;
+    layout_patch::patch(&mut layout, panel_width)
+        .with_context(|| format!("herdr-nvim can't go into layout {name}"))?;
+    Ok(())
+}
+
+/// The layout an install edits, as it is now: its name and its JSON.
+fn layout_to_edit(home: &Path) -> Result<(String, Value)> {
     let shown = shown_layout()?;
     let name = if shipped(home, &shown) {
         copy_of(&shown, &personal_layouts(home))?.unwrap_or_else(|| shown.clone())
@@ -212,13 +220,17 @@ fn check_layout(home: &Path, panel_width: u32) -> Result<()> {
         shown
     };
     let path = layout_path(home, &name);
-    let mut layout: Value = serde_json::from_str(
+    let layout = serde_json::from_str(
         &fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?,
     )
     .with_context(|| format!("{} is not JSON", path.display()))?;
-    layout_patch::patch(&mut layout, panel_width)
-        .with_context(|| format!("herdr-nvim can't go into layout {name}"))?;
-    Ok(())
+    Ok((name, layout))
+}
+
+/// The app's own pane header in the layout an install edits
+/// (`layout_patch::header_base`): what herdr-nvim's header is built on.
+pub(crate) fn header_base(home: &Path) -> Option<&'static str> {
+    layout_patch::header_base(&layout_to_edit(home).ok()?.1)
 }
 
 fn install_layout(home: &Path, panel_width: u32) -> Result<()> {

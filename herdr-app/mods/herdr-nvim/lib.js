@@ -1,12 +1,28 @@
 // herdr-nvim's mod helpers.
 
-import { exec, focused, notify, watchFolder } from "herdr";
+import { exec, focused, notify, watchFolder, window } from "herdr";
 import { openCard } from "./card.js";
-import { bin, canonical } from "./path.js";
+import { bin, canonical, wsl } from "./path.js";
 
-// The app's folder watch: the paths that changed in `dir`, canonical.
-export async function changesIn(dir) {
-  return (await watchFolder(dir)).map(canonical);
+// Under WSL, how often a folder of the distribution is looked at again (as
+// the app's own Files does, watch or not).
+const WSL_POLL_MS = 10000;
+
+// The app's folder watch: the paths that changed in `dir`, canonical. With
+// `cx`, for a folder of the tab: under WSL the app watches it from Windows,
+// which is not told of every change inside a distribution, so the wait also
+// ends every WSL_POLL_MS while the window is the active one, with the folder
+// itself (anything in it may have changed).
+export async function changesIn(dir, cx = null) {
+  const watch = watchFolder(dir);
+  if (!cx || !wsl()) return (await watch).map(canonical);
+  for (;;) {
+    const changed = await Promise.race([watch, cx.sleep(WSL_POLL_MS).then(() => null)]);
+    if (changed) return changed.map(canonical);
+    if (window()?.active === false) continue;
+    watch.cancel();
+    return [dir];
+  }
 }
 
 // Where a key was pressed, as `herdr-nvim --ctx` takes it (parsed), or null
@@ -56,6 +72,12 @@ export async function nvim(command, args = [], tab = null, { quiet = false } = {
         if (!quiet) openCard({ kind: "nvim", ...missing });
         return null;
       }
+    }
+    // Under WSL `env` starts the launcher inside the distribution, and
+    // exits 127 when there is none: that side isn't installed.
+    if (r.code === 127 && wsl()) {
+      notify({ title: `herdr-nvim is not installed in ${wsl()}`, body: `Run herdr-nvim's installer inside the distribution too (install.sh --app): there is no ${bin()}.`, level: "error" });
+      return null;
     }
     notify({ title: `herdr-nvim ${command} failed`, body: (r.stderr || r.stdout).trim().slice(-400), level: "error" });
   } catch (e) {

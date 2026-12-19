@@ -448,6 +448,13 @@ pub fn aim_cmd() -> Result<()> {
     Ok(())
 }
 
+/// The preview's cache (`preview.js`), in the app home. Under WSL that is a
+/// Windows folder, which the mod and herdr-nvim name each their own way: they
+/// tell each other a file's name there, not its path.
+pub(crate) fn preview_cache() -> PathBuf {
+    super::launch_record::mod_dir(&super::env::home_from_env()).join(super::launch_record::CACHE)
+}
+
 /// What `--stage` names its copies; an install sweeps what a preview left.
 pub(crate) const STAGE: &str = ".stage-";
 
@@ -461,8 +468,7 @@ pub(crate) const STAGE: &str = ".stage-";
 pub fn preview_cmd() -> Result<()> {
     let args: Vec<String> = crate::argv::args().skip(2).collect();
     if let Some(file) = cli::flag(&args, "--stage")? {
-        let cache = super::launch_record::mod_dir(&super::env::home_from_env())
-            .join(super::launch_record::CACHE);
+        let cache = preview_cache();
         std::fs::create_dir_all(&cache)?;
         let copy = cache.join(crate::osfs::unique(STAGE));
         std::fs::copy(file, &copy).with_context(|| format!("cannot read {file}"))?;

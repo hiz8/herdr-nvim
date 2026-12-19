@@ -1,6 +1,8 @@
 //! `herdr-nvim app-mermaid --theme <dark|light> --out <file.png> --code <text>`:
 //! draws one Mermaid diagram for the app's markdown preview
 //! (`mods/herdr-nvim/preview.js`), with no browser and nothing to install.
+//! `--out` is a path, or a name alone for a file in the preview's cache
+//! (`sidebar::preview_cache`).
 //!
 //! Merman (a Rust port of Mermaid) lays the diagram out with Mermaid's own
 //! layouts and themes and paints it as a PNG at twice its size, on a
@@ -51,6 +53,11 @@ pub fn mermaid_cmd() -> Result<()> {
     let usage = "usage: herdr-nvim app-mermaid --theme <dark|light> --out <file.png> --code <text>";
     let theme = Theme::parse(cli::flag(&args, "--theme")?.context(usage)?)?;
     let out = Path::new(cli::flag(&args, "--out")?.context(usage)?);
+    // A name alone is a file in the preview's cache.
+    let out = &match out.parent() {
+        Some(dir) if dir.as_os_str().is_empty() => super::sidebar::preview_cache().join(out),
+        _ => out.to_path_buf(),
+    };
     let code = cli::flag(&args, "--code")?.context(usage)?;
     let png = draw(code, theme)?;
     // Beside it and hidden: the preview's cache clean-up skips dot-files.

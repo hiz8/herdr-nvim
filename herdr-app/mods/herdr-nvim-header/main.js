@@ -1,6 +1,7 @@
 // herdr-nvim's pane header: the app's own pane header (pane-base.js, the
-// shipped `mods/pane/main.js` as install found it; a mod can't import
-// another mod's files) with one button on the tab's nvim and its preview:
+// shipped header the layout had as install found it, `mods/pane/main.js` or
+// Herdr 0.1.19's `mods/sheet-pane/main.js`; a mod can't import another mod's
+// files) with one button on the tab's nvim and its preview:
 // - on herdr-nvim's nvim pane, while nvim's file is markdown, an image or an
 //   SVG: Preview (the file rendered in nvim's place);
 // - on the preview pane: Source (nvim back as it was); for an
@@ -9,6 +10,9 @@
 //
 // nvim's file comes from what the tab's nvim tells the tree (`app-current`'s
 // `watch` file, lua/herdr-nvim/app.lua `write_state`), watched for changes.
+// The app has one watch per folder, and a batch of changes goes only to who
+// waits for it then: the tree watches that file's folder, so the header
+// watches the folder above, a watch of its own, and misses none to the tree.
 //
 // The button only asks herdr-nvim's controller for the swap
 // (`herdr-nvim.swap:<tab>:<file>`, mods/herdr-nvim sync.js `startSwap`).
@@ -16,6 +20,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, panes, props, readTextFile, run, shared, spaces, terminals, theme, watchFolder } from "herdr";
+import { inkOn } from "./ink.js";
 import Pane from "./pane-base.js";
 import { basename, bin, canonical, dirname, key, same } from "./path.js";
 
@@ -63,6 +68,15 @@ export default class Header extends Pane {
     return r?.role === "preview" && r.file ? { ...p, title: `Preview · ${basename(r.file)}` } : p;
   }
 
+  // A shipped header with no `me()` to say that through (`sheet-pane`) shows
+  // the name a pane was given: the preview's pane is given its file's.
+  namePreview(r, cx) {
+    const name = `Preview · ${basename(r.file ?? "")}`;
+    if (typeof super.me === "function" || !r.file || this.named === name) return;
+    this.named = name;
+    cx.spawn(async () => run("pane.rename", { pane: props()?.pane, name }));
+  }
+
   ctxOf(r) {
     const space = spaces().find((s) => s.tabs.some((t) => t.id === r.tab))?.id;
     return JSON.stringify({ space, tab: r.tab, terminal: r.terminal ?? null });
@@ -87,12 +101,13 @@ export default class Header extends Pane {
       }
       const watch = canonical(at.watch);
       this.watching = watch;
+      const above = dirname(dirname(watch));
       while (!this.closed) {
         // The folder holds every tab's file: only this tab's matters (a
-        // batch naming the folder itself may be anything).
-        const changed = (await watchFolder(dirname(watch))).map(canonical);
+        // batch naming a folder itself may be anything).
+        const changed = (await watchFolder(above)).map(canonical);
         if (this.closed) return;
-        if (changed.length && !changed.some((p) => key(p).startsWith(key(watch)) || same(p, dirname(watch)))) continue;
+        if (changed.length && !changed.some((p) => key(p).startsWith(key(watch)) || same(p, dirname(watch)) || same(p, above))) continue;
         const text = await readTextFile(watch).catch(() => null);
         let file = null;
         try { file = canonical((text && JSON.parse(text).file) || null); } catch {}
@@ -113,12 +128,19 @@ export default class Header extends Pane {
     const head = super.render(cx);
     const r = this.role();
     if (r?.role === "nvim") this.follow(r, cx);
+    if (r?.role === "preview") this.namePreview(r, cx);
     const label =
       r?.role === "nvim" ? (kindOf(this.file) ? "Preview" : null)
       : r?.role === "preview" ? (kindOf(r.file) === "image" ? "nvim" : "Source")
       : null;
     if (!label) return head;
     const t = theme();
+    // The header this one stands in for (the layout's, which the install
+    // keeps in `replaces`). `sheet-pane` draws no border, and over a
+    // terminal it has the program's background, not the theme's.
+    const sheet = props()?.replaces?.mod === "sheet-pane";
+    const tinted = sheet ? panes().find((x) => x.pane === props()?.pane)?.program_background : null;
+    const ink = tinted ? inkOn(tinted) : t;
     // Its own slot at the right end, outside the shipped header: that one's
     // hover buttons (split, zoom, close) and its truncation never cover or
     // push away the button.
@@ -132,9 +154,8 @@ export default class Header extends Pane {
           .pr(8)
           .pl(4)
           .items_center()
-          .bg(t.background)
-          .border_b(1)
-          .border_color(t.border)
+          .when(!tinted, (el) => el.bg(t.background))
+          .when(!sheet, (el) => el.border_b(1).border_color(t.border))
           .child(
             div()
               .id(`hn-swap-${props()?.pane}`)
@@ -144,11 +165,11 @@ export default class Header extends Pane {
               .items_center()
               .rounded(5)
               .border_1()
-              .border_color(t.border)
+              .border_color(ink.border)
               .text_size(11.5)
               .font_medium()
-              .text_color(t.foreground)
-              .hover((s) => s.bg(t.hover))
+              .text_color(ink.foreground)
+              .hover((s) => s.bg(ink.hover))
               .on_click((_e, cx) => {
                 cx.stop_propagation();
                 this.swap(r);

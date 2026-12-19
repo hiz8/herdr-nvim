@@ -132,11 +132,25 @@ pub(crate) fn finisher_log() -> std::process::Stdio {
 
 /// Where a Herdr app tab's nvim writes its state for the native tree
 /// (`app.lua` `write_state`: `{file, cwd, tree_key, leader, focus}`):
-/// `<state dir>/app-current/<tab key>.json`.
+/// `<tab key>.json` in `current_file_dir`.
 pub(crate) fn current_file_path(tab: &str) -> PathBuf {
-    state_dir()
-        .join("app-current")
+    current_file_dir(crate::wsl::windows_app_home().as_deref())
         .join(format!("{}.json", tab_key(tab)))
+}
+
+/// Pure: the folder of those files, `<state dir>/app-current`. Inside WSL
+/// for a Herdr app on Windows (its home, `windows_home`) it is in the app
+/// home: the app watches the folder from Windows, which is not told of
+/// every change inside a distribution, and is of every one on its own
+/// drive. There it is a dot name in the preview's cache, which that
+/// cache's clean-up leaves alone.
+fn current_file_dir(windows_home: Option<&Path>) -> PathBuf {
+    match windows_home {
+        Some(home) => crate::app::launch_record::mod_dir(home)
+            .join(crate::app::launch_record::CACHE)
+            .join(".current"),
+        None => state_dir().join("app-current"),
+    }
 }
 
 fn path_for_key(key: &str) -> PathBuf {
@@ -354,6 +368,21 @@ mod tests {
         with_state_dir(|| {
             let path = state_path("wX:t1");
             assert_eq!(path.file_name().unwrap(), "wX_t1.json");
+        });
+    }
+
+    #[test]
+    fn current_file_is_in_the_app_home_for_a_windows_app_only() {
+        with_state_dir(|| {
+            assert_eq!(
+                current_file_dir(None),
+                state_dir().join("app-current"),
+                "everywhere else"
+            );
+            assert_eq!(
+                current_file_dir(Some(Path::new("/mnt/c/Users/me/.config/herdr-app"))),
+                Path::new("/mnt/c/Users/me/.config/herdr-app/mods/herdr-nvim/.cache/.current")
+            );
         });
     }
 

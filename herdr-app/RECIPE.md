@@ -29,6 +29,14 @@ installer for this OS:
 
   Windows support is checked in CI only so far (a stand-in app); say so.
 
+- Windows with "This computer" in a WSL distribution (Settings > Machines):
+  the Windows line first, then the macOS, Linux line inside the distribution.
+  The first installs the app's side (the mods, the keys, the layout), the
+  second the Linux `herdr-nvim` the mods run there, in
+  `~/.local/share/herdr-nvim` of the distribution; it changes nothing in the
+  app home. It needs WSL's interop (the default): that herdr-nvim runs
+  `herdr-app.exe`. Checked by hand only; say so.
+
 Tell the person first what it does:
 
 - downloads the prebuilt `herdr-nvim` for this machine from the GitHub
@@ -115,7 +123,9 @@ and keeps the Neovim it downloaded (it says where).
   if needed), without Enter, like a file dropped from Finder; a row of the
   Tab picks carries all the picks. A drop on the tab's nvim pane pastes
   nothing (checked on Linux), and the drag does not open the row. It refreshes when files
-  change (a folder watch); git marks at most every 2 s.
+  change (a folder watch); git marks at most every 2 s. Under WSL the tree
+  and a preview also look again every 10 s while the window is the active
+  one, like the app's own Files.
 - **nvim's file outside the tree's root** (opened from the picker, a link,
   `:e` or a go-to-definition) doesn't move the tree (above). The tree drops its selection, so it never points at a
   file that nvim doesn't show, and a row under the header names the file and
@@ -231,7 +241,9 @@ The tree's keys (LazyVim's Snacks explorer defaults; `?` lists them):
   program that reads the live generation's `install.json` (the one
   `main.js` points at) and runs that runtime
   with `--app-home <home> --app-bin <herdr-app>` in front of its arguments
-  (no shell in between). It makes every nvim and every pane: one
+  (no shell in between). Under WSL the mods run the launcher inside the
+  distribution, `~/.local/share/herdr-nvim/wsl/herdr-nvim`, with its record
+  beside it (`src/install/guest.rs`). It makes every nvim and every pane: one
   headless nvim per tab, shown in the pane with `nvim --remote-ui`. A rebuild
   reuses it; its commands are the mods' whole interface:
   - `toggle --state open|close [--preview F]`: opens or closes the tab's nvim
@@ -277,7 +289,9 @@ The tree's keys (LazyVim's Snacks explorer defaults; `?` lists them):
   before the mod's build go through `toggle`, which ends the tab's parked
   screen first.
 - **Mod `herdr-nvim-header`**: the app's shipped pane header (`pane-base.js`,
-  copied from `mods/pane/main.js` at install) plus the Preview/Source button.
+  copied at install from the one the layout has: `mods/pane/main.js`, or
+  `mods/sheet-pane/main.js`, the `main` layout's since Herdr 0.1.19) plus the
+  Preview/Source button.
 - **Keys** (`keys.json`, one set per OS, merged into `global` only where
   free): `mod.open:herdr-nvim` on `cmd-e` (Windows `alt-e`: the app's
   own Windows keys take `ctrl-shift-e` for a split, and `ctrl-alt` is AltGr),
@@ -296,8 +310,8 @@ The install edits the one layout on screen and nothing else
   right of its tab block, recorded in `props.added`;
 - `floating` gets the sync block `{id: "herdr-nvim-sync", content: {mod:
   "herdr-nvim", props: {role: "sync"}}}`;
-- each of the app's own pane headers becomes `{mod: "herdr-nvim-header",
-  props: {replaces: <old>}}`;
+- each of the app's own pane headers (`pane`, `sheet-pane`) becomes
+  `{mod: "herdr-nvim-header", props: {replaces: <old>}}`;
 - the panel becomes 300px wide, only while it is still the shipped 368.
 
 Herdr's own layouts can't be changed: on one, the install uses the person's
@@ -321,6 +335,11 @@ copy of it, else clones it once (`<name>-copy`), and switches to it.
   stops re-rendering.
 - A mod reads files only inside the app home: the preview `cat`s files from
   elsewhere, and copies images into `mods/herdr-nvim/.cache` for `image()`.
+- Under WSL the app watches folders from Windows, which is not told of
+  every change inside a distribution. The file each tab's nvim writes what
+  it shows to is kept in the app home for that
+  (`mods/herdr-nvim/.cache/.current/<tab>.json`); for the tab's own
+  folders, the watch is raced against a 10 s timer (`lib.js` `changesIn`).
 - An overlay's terminal can't be focused by command; only a dialog focuses
   its first terminal when it opens, so the picker is a dialog.
 - A process started from a terminal that keeps using `hc` after the terminal

@@ -10,9 +10,12 @@ export const app = {
   shared: {},
   ran: [],
   overlays: [],
+  notes: [],
   platform: "macos",
   home: "/nonexistent-app-home",
   userHome: "/Users/me",
+  settings: {},
+  props: {},
   // exec(cmd, args, opts) -> {code, stdout, stderr}; a check replaces it.
   exec: async () => ({ code: 1, stdout: "", stderr: "no exec in this check" }),
   // readTextFile(path) and watchFolder(dir) -> changed paths; a check
@@ -34,19 +37,20 @@ export const setShared = (k, v) => {
   return null;
 };
 export const run = (name, args) => app.ran.push([name, args]);
-export const notify = () => {};
+export const notify = (note) => { app.notes.push(note); };
 export const nextCommand = () => new Promise(() => {});
 export const appHome = () => app.home;
 export const home = () => app.userHome;
 export const readTextFile = (...a) => app.readTextFile(...a);
 export const watchFolder = (...a) => app.watchFolder(...a);
-export const window = () => ({ platform: app.platform });
+export const window = () => ({ platform: app.platform, active: app.active });
 export const hc = async () => ({ code: 1, stdout: "", stderr: "" });
 export const openOverlay = (spec) => app.overlays.push(spec);
 export const closeOverlay = () => {};
-export const props = () => ({});
+export const props = () => app.props;
 export const theme = () => ({});
 // gpui-kit / gpui-base: never drawn in a check.
+export class View {}
 export const div = () => ({});
 export const svg = () => ({});
 export const h_flex = () => ({});
@@ -55,7 +59,7 @@ export const v_flex = () => ({});
 // builds a Tree but never draws it.
 export const TextView = {};
 export const image = () => ({});
-export const settings = {};
+export const settings = () => app.settings;
 export const Input = {};
 export const InputState = {};
 export const Scrollbar = {};

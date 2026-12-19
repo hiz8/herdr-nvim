@@ -8,6 +8,9 @@
 //! mods/herdr-nvim/bin/herdr-nvim       the launcher
 //! ```
 //!
+//! A launcher outside a mod has its record, an `install.json`, beside it
+//! (`wsl_dir`).
+//!
 //! One file, `main.js`, says which generation is live, for the app (the JS)
 //! and for the launcher (the runtime) alike, so one write switches both.
 
@@ -43,6 +46,14 @@ pub fn mod_dir(home: &Path) -> PathBuf {
 /// The launcher the mods, other mods and the tab nvims' callbacks run.
 pub fn launcher_path(home: &Path) -> PathBuf {
     mod_dir(home).join("bin").join(exe_name())
+}
+
+/// Inside a WSL distribution, for a Herdr app on Windows (`install::guest`):
+/// the folder of the launcher the mods run there, with its record beside it.
+/// Under the home folder whatever `XDG_DATA_HOME` says: the mods name it from
+/// `home()` alone (`path.js` `bin`).
+pub fn wsl_dir(home: &Path) -> PathBuf {
+    home.join(".local/share/herdr-nvim/wsl")
 }
 
 /// `main.js` pointing at generation `id`.
