@@ -222,11 +222,13 @@ pub fn stage(
     Ok(staged)
 }
 
-/// The header is the app's own pane header plus a button: built on this
-/// app's shipped `mods/pane/main.js` when the mod passes the check with it,
-/// else on the copy in this repo.
+/// The header is the app's own pane header plus a button: built on the one
+/// the layout has (`setup::header_base`; `pane` when it has none), this
+/// app's shipped `mods/<it>/main.js`, when the mod passes the check with it,
+/// else on the copy of `pane` in this repo.
 fn check_header(app: &AppEnv, dir: &Path, build: &Path) -> Result<()> {
-    let shipped = app.home.join("mods/pane/main.js");
+    let base = crate::app::setup::header_base(&app.home).unwrap_or("pane");
+    let shipped = app.home.join("mods").join(base).join("main.js");
     if shipped.is_file() {
         let repo_base = fs::read(build.join("pane-base.js"))?;
         fs::copy(&shipped, build.join("pane-base.js"))?;

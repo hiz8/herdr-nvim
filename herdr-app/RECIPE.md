@@ -287,7 +287,9 @@ The tree's keys (LazyVim's Snacks explorer defaults; `?` lists them):
   before the mod's build go through `toggle`, which ends the tab's parked
   screen first.
 - **Mod `herdr-nvim-header`**: the app's shipped pane header (`pane-base.js`,
-  copied from `mods/pane/main.js` at install) plus the Preview/Source button.
+  copied at install from the one the layout has: `mods/pane/main.js`, or
+  `mods/sheet-pane/main.js`, the `main` layout's since Herdr 0.1.19) plus the
+  Preview/Source button.
 - **Keys** (`keys.json`, one set per OS, merged into `global` only where
   free): `mod.open:herdr-nvim` on `cmd-e` (Windows `alt-e`: the app's
   own Windows keys take `ctrl-shift-e` for a split, and `ctrl-alt` is AltGr),
@@ -306,8 +308,8 @@ The install edits the one layout on screen and nothing else
   right of its tab block, recorded in `props.added`;
 - `floating` gets the sync block `{id: "herdr-nvim-sync", content: {mod:
   "herdr-nvim", props: {role: "sync"}}}`;
-- each of the app's own pane headers becomes `{mod: "herdr-nvim-header",
-  props: {replaces: <old>}}`;
+- each of the app's own pane headers (`pane`, `sheet-pane`) becomes
+  `{mod: "herdr-nvim-header", props: {replaces: <old>}}`;
 - the panel becomes 300px wide, only while it is still the shipped 368.
 
 Herdr's own layouts can't be changed: on one, the install uses the person's

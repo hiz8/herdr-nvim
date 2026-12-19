@@ -12,10 +12,11 @@
 //!   draws nothing is always on screen, at no size.
 //!
 //! * every pane header that is the app's own (`"header": {"content": {"mod":
-//!   "pane"}}` in a tab block's `pane` look) becomes `herdr-nvim-header`, the
-//!   same header plus the Preview / Source button on the tab's nvim; the old
-//!   content is kept in its `props.replaces`. A layout without pane headers
-//!   gets none (no button there).
+//!   "pane"}}` in a tab block's `pane` look; `sheet-pane` in the `main` of
+//!   Herdr 0.1.19) becomes `herdr-nvim-header`, the same header plus the
+//!   Preview / Source button on the tab's nvim; the old content is kept in
+//!   its `props.replaces`. A layout without pane headers gets none (no
+//!   button there).
 //!
 //! It also narrows the panel (the `files` stack's parent) to `panel_width`
 //! unless someone set a width of their own in the file: it changes only the
@@ -47,9 +48,10 @@ fn is_controller(floating: &Value) -> bool {
             == Some("sync")
 }
 
-/// herdr-nvim's pane header, and the app's own one it stands in for.
+/// herdr-nvim's pane header, and the app's own ones it stands in for:
+/// `pane`, and `sheet-pane`, which Herdr 0.1.19's `main` layout has.
 pub(crate) const HEADER: &str = "herdr-nvim-header";
-const SHIPPED_HEADER: &str = "pane";
+const SHIPPED_HEADERS: [&str; 2] = ["pane", "sheet-pane"];
 
 /// The `content` of every pane header in the layout (tab blocks' `pane`
 /// look).
@@ -79,6 +81,20 @@ fn headers(layout: &mut Value) -> Vec<&mut Value> {
     let mut out = Vec::new();
     visit(layout, &mut out);
     out
+}
+
+/// Pure: the app's own header this layout's panes have, or had before
+/// herdr-nvim's took its place: the one herdr-nvim's header is built on
+/// (`install::mods`).
+pub(crate) fn header_base(layout: &Value) -> Option<&'static str> {
+    let mut layout = layout.clone();
+    headers(&mut layout).into_iter().find_map(|header| {
+        let name = match header.get("mod").and_then(Value::as_str)? {
+            HEADER => header.pointer("/props/replaces/mod")?.as_str()?,
+            name => name,
+        };
+        SHIPPED_HEADERS.into_iter().find(|shipped| *shipped == name)
+    })
 }
 /// The ids of the standard side panel (Herdr's `main`; the tab bar's Files
 /// button names them), used when a layout has no `files` slot of its own.
@@ -255,7 +271,8 @@ pub(crate) fn patch(layout: &mut Value, panel_width: u32) -> Result<bool> {
         props["panel_width"] = json!(panel_width);
     }
     for header in headers(layout) {
-        if header.get("mod").and_then(Value::as_str) == Some(SHIPPED_HEADER) {
+        let own = |name| SHIPPED_HEADERS.contains(&name);
+        if header.get("mod").and_then(Value::as_str).is_some_and(own) {
             let old = header.clone();
             *header = json!({"mod": HEADER, "props": {"replaces": old}});
         }
@@ -328,7 +345,7 @@ pub(crate) fn restore(layout: &mut Value) -> bool {
                 .pointer("/props/replaces")
                 .filter(|old| !old.is_null())
                 .cloned()
-                .unwrap_or_else(|| json!({"mod": SHIPPED_HEADER}));
+                .unwrap_or_else(|| json!({"mod": SHIPPED_HEADERS[0]}));
         }
     }
     if let Some(root) = layout.as_object_mut() {
@@ -466,6 +483,41 @@ mod tests {
         assert_eq!(value.pointer("/children/0/size/px").unwrap(), 300);
         assert!(restore(&mut value));
         assert_eq!(value, layout());
+    }
+
+    #[test]
+    fn each_of_the_apps_own_pane_headers_gets_the_button_and_comes_back() {
+        for shipped in SHIPPED_HEADERS {
+            let mut value = layout();
+            let header = json!({"content": {"mod": shipped}, "height": 32});
+            value["children"].as_array_mut().unwrap().push(json!(
+                {"id": "main", "type": "block", "content": {"tab": "active", "pane": {"header": header}}}));
+            let before = value.clone();
+            assert_eq!(header_base(&value), Some(shipped));
+            patch(&mut value, 300).unwrap();
+            assert_eq!(
+                value.pointer("/children/1/content/pane/header/content"),
+                Some(&json!({"mod": HEADER, "props": {"replaces": {"mod": shipped}}}))
+            );
+            assert_eq!(
+                header_base(&value),
+                Some(shipped),
+                "also once ours stands in"
+            );
+            assert!(restore(&mut value));
+            assert_eq!(value, before);
+        }
+        // Someone else's header, or none: left alone, and nothing to build on.
+        let mut value = layout();
+        value["children"].as_array_mut().unwrap().push(json!(
+            {"id": "main", "type": "block", "content": {"tab": "active", "pane": {"header": {"content": {"mod": "terminals-pane"}}}}}));
+        patch(&mut value, 300).unwrap();
+        assert_eq!(
+            value.pointer("/children/1/content/pane/header/content/mod"),
+            Some(&json!("terminals-pane"))
+        );
+        assert_eq!(header_base(&value), None);
+        assert_eq!(header_base(&layout()), None);
     }
 
     /// The tab block of a layout, in a row or a column.

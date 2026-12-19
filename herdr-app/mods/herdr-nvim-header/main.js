@@ -1,6 +1,7 @@
 // herdr-nvim's pane header: the app's own pane header (pane-base.js, the
-// shipped `mods/pane/main.js` as install found it; a mod can't import
-// another mod's files) with one button on the tab's nvim and its preview:
+// shipped header the layout had as install found it, `mods/pane/main.js` or
+// Herdr 0.1.19's `mods/sheet-pane/main.js`; a mod can't import another mod's
+// files) with one button on the tab's nvim and its preview:
 // - on herdr-nvim's nvim pane, while nvim's file is markdown, an image or an
 //   SVG: Preview (the file rendered in nvim's place);
 // - on the preview pane: Source (nvim back as it was); for an
@@ -16,6 +17,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, panes, props, readTextFile, run, shared, spaces, terminals, theme, watchFolder } from "herdr";
+import { inkOn } from "./ink.js";
 import Pane from "./pane-base.js";
 import { basename, bin, canonical, dirname, key, same } from "./path.js";
 
@@ -119,6 +121,12 @@ export default class Header extends Pane {
       : null;
     if (!label) return head;
     const t = theme();
+    // The header this one stands in for (the layout's, which the install
+    // keeps in `replaces`). `sheet-pane` draws no border, and over a
+    // terminal it has the program's background, not the theme's.
+    const sheet = props()?.replaces?.mod === "sheet-pane";
+    const tinted = sheet ? panes().find((x) => x.pane === props()?.pane)?.program_background : null;
+    const ink = tinted ? inkOn(tinted) : t;
     // Its own slot at the right end, outside the shipped header: that one's
     // hover buttons (split, zoom, close) and its truncation never cover or
     // push away the button.
@@ -132,9 +140,8 @@ export default class Header extends Pane {
           .pr(8)
           .pl(4)
           .items_center()
-          .bg(t.background)
-          .border_b(1)
-          .border_color(t.border)
+          .when(!tinted, (el) => el.bg(t.background))
+          .when(!sheet, (el) => el.border_b(1).border_color(t.border))
           .child(
             div()
               .id(`hn-swap-${props()?.pane}`)
@@ -144,11 +151,11 @@ export default class Header extends Pane {
               .items_center()
               .rounded(5)
               .border_1()
-              .border_color(t.border)
+              .border_color(ink.border)
               .text_size(11.5)
               .font_medium()
-              .text_color(t.foreground)
-              .hover((s) => s.bg(t.hover))
+              .text_color(ink.foreground)
+              .hover((s) => s.bg(ink.hover))
               .on_click((_e, cx) => {
                 cx.stop_propagation();
                 this.swap(r);

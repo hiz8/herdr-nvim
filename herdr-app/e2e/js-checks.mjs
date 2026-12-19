@@ -268,6 +268,12 @@ app.platform = "windows";
 app.home = "C:\\Users\\Me\\.config\\herdr-app";
 assert.equal(path.bin(), "C:\\Users\\Me\\.config\\herdr-app\\mods\\herdr-nvim\\bin\\herdr-nvim.exe");
 
+// The header's button over a program's own background (the app's
+// `sheet-pane` header): the ink that shows on it.
+const { inkOn } = await import("../mods/herdr-nvim-header/ink.js");
+assert.deepEqual(inkOn("#1e1e2e"), { foreground: "#ffffff", border: "#62626d", hover: "#393947" });
+assert.deepEqual(inkOn("#fafafa"), { foreground: "#000000", border: "#afafaf", hover: "#dcdcdc" });
+
 // The mods start no program but herdr-nvim, git and the system's opener (no
 // sh, cat, cp or PowerShell: they differ by OS, or Windows lacks them).
 const started = new Set();
