@@ -51,7 +51,8 @@ fn is_controller(floating: &Value) -> bool {
 /// herdr-nvim's pane header, and the app's own ones it stands in for:
 /// `pane`, and `sheet-pane`, which Herdr 0.1.19's `main` layout has.
 pub(crate) const HEADER: &str = "herdr-nvim-header";
-const SHIPPED_HEADERS: [&str; 2] = ["pane", "sheet-pane"];
+const SHIPPED_HEADER: &str = "pane";
+const SHIPPED_HEADERS: [&str; 2] = [SHIPPED_HEADER, "sheet-pane"];
 
 /// The `content` of every pane header in the layout (tab blocks' `pane`
 /// look).
@@ -345,7 +346,7 @@ pub(crate) fn restore(layout: &mut Value) -> bool {
                 .pointer("/props/replaces")
                 .filter(|old| !old.is_null())
                 .cloned()
-                .unwrap_or_else(|| json!({"mod": SHIPPED_HEADERS[0]}));
+                .unwrap_or_else(|| json!({"mod": SHIPPED_HEADER}));
         }
     }
     if let Some(root) = layout.as_object_mut() {
